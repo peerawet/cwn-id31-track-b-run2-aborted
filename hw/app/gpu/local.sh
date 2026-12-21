@@ -149,6 +149,13 @@ gif)
   NAME=${2:?gpu-load|gpu-failover}; SECS=${3:-20}; O=$CFG/gif-$TRACK; mkdir -p "$O"
   T=$CFG/hid-$TRACK; [ -d "$T/hidden_eval" ] || python3 -c "import zipfile,sys;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$HIDDEN_ZIP" "$T"
   node "$(pw_e2e)" telemetry --seconds "$SECS" --name "$NAME" --out "$O" --items "$T/hidden_eval";;
+failover-gif)   # remote failover + gpu-failover.gif recorded from t0 + 22 s for 25 s (covers seconds 25-45)
+  load_st; L=$CFG/failover-$TRACK.out; : > "$L"
+  rsh 'bash ~/hw/gpu/remote.sh failover' > "$L" 2>&1 & FP=$!
+  for _ in $(seq 1 600); do grep -q '^FAILOVER_T0 ' "$L" && break; sleep 0.5; done
+  T0=$(sed -n 's/^FAILOVER_T0 //p' "$L" | head -1); [ -n "$T0" ] || { echo "no FAILOVER_T0"; wait $FP; exit 1; }
+  W=$(python3 -c "import datetime,time,sys;t=datetime.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).timestamp();print(max(0,t+22-time.time()))" "$T0")
+  say "t0=$T0 · gif starts in ${W}s"; sleep "$W"; "$0" gif gpu-failover 25; wait $FP; tail -5 "$L";;
 ssh) shift; rsh "$@";;
 *) sed -n '2,18p' "$0"; exit 2;;
 esac

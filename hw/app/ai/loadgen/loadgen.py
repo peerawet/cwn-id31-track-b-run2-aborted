@@ -286,6 +286,7 @@ def cmd_failover(a):
 
     def on_start(t0):
         tl["t0_utc"] = iso(t0)
+        print(f"FAILOVER_T0 {iso(t0)}", flush=True)   # local.sh failover-gif starts /telemetry recording at t0 + 22 s
 
         def stopper():
             time.sleep(max(0, t0 + 30 - time.time()))
@@ -294,6 +295,9 @@ def cmd_failover(a):
         threading.Thread(target=stopper, daemon=True).start()
     with open(raw, "a") as f:
         run_step(a, order, key, "failover", a.n_users, 1, 90.0, 0.0, threading.Lock(), f, on_start)
+    if a.restart_cmd:   # only after the whole 90 s window
+        tl["restart_utc"] = iso(time.time())
+        subprocess.run(a.restart_cmd, shell=True)
     json.dump(tl, open(os.path.join(a.out, "failover_timeline.json"), "w"), indent=2)
     s = summarize(raw, os.path.join(a.out, "summary.json"))
     print(json.dumps(s.get("failover")))
@@ -325,6 +329,7 @@ def main(argv=None):
     f = sub.add_parser("failover"); net(f)
     f.add_argument("--n-users", type=int, required=True, help="max(1, floor(capacity_c3 * 0.5))")
     f.add_argument("--stop-cmd", default=os.path.join(HERE, "..", "serve", "cluster.sh") + " kill-gpu1")
+    f.add_argument("--restart-cmd", default="")
     f.add_argument("--stopped-upstreams", default="127.0.0.1:8002")
     f.set_defaults(fn=cmd_failover)
     s = sub.add_parser("summarize")

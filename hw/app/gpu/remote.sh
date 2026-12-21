@@ -109,7 +109,7 @@ failover)
   say "failover with $NF users"
   $PY "$HW/ai/loadgen/loadgen.py" failover --n-users "$NF" --nonce $NONCE --manifest "$HW/hidden_eval/manifest.csv" \
       --hidden-dir "$HW/hidden_eval" --system-prompt "$R/train/prompt.md" --out "$R/serving" \
-      --stop-cmd "bash $HW/ai/serve/cluster.sh kill-gpu1"
+      --stop-cmd "bash $HW/ai/serve/cluster.sh kill-gpu1" --restart-cmd "bash $HW/ai/serve/cluster.sh up c3"
   $PY "$HW/ai/loadgen/loadgen.py" summarize --raw "$R/serving/loadgen_raw.jsonl"
   head -c 1500 "$R/serving/summary.json";;
 videos)
