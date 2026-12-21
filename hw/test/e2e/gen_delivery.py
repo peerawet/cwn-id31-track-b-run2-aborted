@@ -98,6 +98,6 @@ Test Case และผลจาก `test/TEST-PLAN.md` · `test/TEST-REPORT.md` 
 """ + "\n".join(f"| {a} | {b} |" for a, b in D["exit"]) + f"""
 
 **{D['decision']}** · {D['decision_note']}
-"""
+""" + ("" if not D.get("explain") else "\n## 7. ข้อชี้แจงต่อผู้ตรวจ (ตรวจทานก่อนส่ง · ไฟล์หลักฐานไม่ได้แก้)\n\n" + "\n".join(f"{i + 1}. {x}" for i, x in enumerate(D["explain"])) + "\n")
 (HW / "DELIVERY.md").write_text(md, encoding="utf-8")
 print(f"DELIVERY.md · Must {n_ok}/{len(must)} · gaps {gaps}")
