@@ -93,22 +93,22 @@ start-json|end-json)
   scp -q -P "$PORT" "${SSHO[@]}" "$CFG/$N" "root@$HOST:evidence/evidence/live/$N"; say "$N -> evidence/live";;
 dash)
   P=${2:?train|eval}; load_st; M=$CFG/mirror-$TRACK; mkdir -p "$M/results/train" "$M/results/quality"
-  "$0" dash-stop >/dev/null 2>&1 || true
+  "$0" dash-stop >/dev/null 2>&1 || true; DP=$([ "$TRACK" = a ] && echo 3440 || echo 3441)
   nohup bash -c "while :; do rsync -a --include='*/' --include='*.csv' --include='*.jsonl' --include='PHASE' --exclude='*' \
      -e 'ssh ${SSHO[*]} -p $PORT' root@$HOST:hw/results/ '$M/results/' 2>/dev/null
      ssh ${SSHO[*]} -p $PORT root@$HOST 'cat ~/hw/PHASE; git -C ~/evidence rev-parse --short HEAD' > '$M/.meta' 2>/dev/null
-     head -1 '$M/.meta' > '$M/PHASE'; sleep 8; done" > "$CFG/mirror.log" 2>&1 & echo $! > "$CFG/mirror.pid"
+     head -1 '$M/.meta' > '$M/PHASE'; sleep 8; done" > "$CFG/mirror-$TRACK.log" 2>&1 & echo $! > "$CFG/mirror-$TRACK.pid"
   DASH_RESULTS="$M/results" DASH_PHASE_FILE="$M/PHASE" DASH_SHA_FILE="$M/.meta" STUDENT_TAG=$TAG NONCE=$NONCE \
-  DASH_VAST_IMG="$CFG/vast-latest.jpg" \
+  DASH_VAST_IMG="$CFG/vast-latest-$TRACK.jpg" \
   DASH_NVSMI_CMD="ssh ${SSHO[*]} -p $PORT root@$HOST nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits" \
-    nohup python3 "$APP/dashboard/server.py" --port 3440 > "$CFG/dash.log" 2>&1 & echo $! > "$CFG/dash.pid"
+    nohup python3 "$APP/dashboard/server.py" --port $DP > "$CFG/dash-$TRACK.log" 2>&1 & echo $! > "$CFG/dash-$TRACK.pid"
   sleep 3
-  VAST_STORAGE_STATE="$CFG/vast-state.json" DASH_VAST_IMG="$CFG/vast-latest.jpg" \
+  VAST_STORAGE_STATE="$CFG/vast-state.json" DASH_VAST_IMG="$CFG/vast-latest-$TRACK.jpg" \
   SCP_DEST="root@$HOST:evidence/evidence/live/timelapse/frames/" SCP_PORT=$PORT \
-    nohup node "$(pw_copy)" --phase "$P" --out "$CFG/frames-$TRACK" > "$CFG/timelapse-$P.log" 2>&1 &
-  echo $! > "$CFG/timelapse.pid"; say "dashboard http://127.0.0.1:3440 · timelapse $P every 20 s";;
+    nohup node "$(pw_copy)" --phase "$P" --start-index "${TL_START:-1}" --url "http://127.0.0.1:$DP/" --out "$CFG/frames-$TRACK" > "$CFG/timelapse-$P-$TRACK.log" 2>&1 &
+  echo $! > "$CFG/timelapse-$TRACK.pid"; say "dashboard http://127.0.0.1:$DP · timelapse $P every 20 s";;
 dash-stop)
-  for f in timelapse dash mirror; do [ -s "$CFG/$f.pid" ] && kill "$(cat "$CFG/$f.pid")" 2>/dev/null || true; rm -f "$CFG/$f.pid"; done;;
+  for f in timelapse dash mirror; do [ -s "$CFG/$f-$TRACK.pid" ] && kill "$(cat "$CFG/$f-$TRACK.pid")" 2>/dev/null || true; rm -f "$CFG/$f-$TRACK.pid"; done;;
 tunnel)
   load_st; ssh "${SSHO[@]}" -p "$PORT" -N -L 127.0.0.1:18080:127.0.0.1:8080 "root@$HOST";;
 fetch)

@@ -63,7 +63,7 @@ const dash = await (await browser.newContext({ viewport: { width: 1280, height: 
 const vastCtx = process.env.VAST_STORAGE_STATE
   ? await browser.newContext({ bypassCSP: true, storageState: process.env.VAST_STORAGE_STATE, viewport: { width: 1280, height: 720 } }) : null;
 
-let n = 0;
+let n = Number(args['start-index'] || 1) - 1;   // continue numbering after a restart (frames already on the machine keep their names)
 // K15: fixed 20-second cadence. The Vast.ai screenshot is refreshed in its own loop (it takes 8-12 s) and the
 // upload runs in the background, so neither can stretch the gap between two dashboard frames.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -74,14 +74,19 @@ if (vastCtx) {
 const { execFile } = await import('node:child_process');
 let due = Date.now();
 while (n < count) {
+  // load and wait for data up to 12 s BEFORE the due time, then shoot exactly at the due time (steady 20 s gaps)
+  const lead = due - 12000 - Date.now();
+  if (lead > 0) await sleep(lead);
+  try {
+    await dash.goto(url, { waitUntil: 'load', timeout: 10000 });
+    // no blank frame: wait until /api/state has filled the header and nvidia-smi, and the Vast.ai image has loaded
+    await dash.waitForFunction(() => { const g = id => document.getElementById(id); const v = g('vimg');
+      return g('tag').textContent.length > 0 && g('nvb').textContent.length > 0 && (!v || (v.complete && v.naturalWidth > 0)); },
+      null, { timeout: 12000 }).catch(e => console.error('state not ready:', e.message));
+  } catch (e) { console.error('dashboard:', e.message); }
   const wait = due - Date.now();
   if (wait > 0) await sleep(wait);
   due += interval;
-  try {
-    await dash.goto(url, { waitUntil: 'load', timeout: 10000 });
-    await dash.waitForFunction(() => document.getElementById('clock').textContent.length > 0, null, { timeout: 5000 });
-    await dash.waitForTimeout(1500); // ให้ /api/state วาดเสร็จ
-  } catch (e) { console.error('dashboard:', e.message); }
   n++;
   const f = join(out, `${phase}_${String(n).padStart(4, '0')}.jpg`);
   await dash.screenshot({ path: f, type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: 1280, height: 720 } });
