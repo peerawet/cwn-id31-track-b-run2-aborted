@@ -82,8 +82,8 @@ push)
 run)
   STEP=${2:?step}; load_st
   if [ "$STEP" = setup ]; then
-    (cd /mnt/c && "$DOCKER" exec -i multi-account bash -lc '. /workspace/.env;
-      printf "GH_EVIDENCE_TOKEN=%s\nHF_TOKEN=%s\n" "$GH_EVIDENCE_TOKEN_B" "$HF_TOKEN"') |
+    { printf "GH_DEPLOY_KEY_B64=%s\n" "$(base64 -w0 "$CFG/deploy-$TRACK")"
+      (cd /mnt/c && "$DOCKER" exec -i multi-account bash -lc '. /workspace/.env; printf "HF_TOKEN=%s\n" "$HF_TOKEN"'); } |
       ssh "${SSHO[@]}" -p "$PORT" "root@$HOST" 'set -a; eval "$(cat)"; set +a; bash ~/hw/gpu/remote.sh setup'
   else shift; rsh "bash ~/hw/gpu/remote.sh $*"; fi;;
 start-json|end-json)

@@ -2,7 +2,7 @@
 # InvoiceFlow (track B) · steps on the rented Vast.ai machine, one subcommand per phase (vLLM + LoRA).
 # Files sent by gpu/local.sh into ~/hw/ before `setup`: ai/ · recorder.py · hidden_eval/ · gpu/remote.sh
 # Secrets come only from the environment of the ssh call (never written into ~/hw or the repo):
-#   setup: GH_EVIDENCE_TOKEN · HF_TOKEN       others: none (AI_API_KEY is made by cluster.sh, mode 600)
+#   setup: GH_DEPLOY_KEY_B64 · HF_TOKEN       others: none (AI_API_KEY is made by cluster.sh, mode 600)
 #
 #   remote.sh setup      recorder first, then packages, dataset, split.json, base model download (phase setup)
 #   remote.sh train      train.py train -> results/train/ (phase train, stops itself before 55 min)
@@ -32,12 +32,16 @@ H="--manifest $HW/hidden_eval/manifest.csv --images $HW/hidden_eval"
 
 case "${1:-}" in
 setup)
-  : "${GH_EVIDENCE_TOKEN:?}" "${HF_TOKEN:?}"
+  : "${GH_DEPLOY_KEY_B64:?}" "${HF_TOKEN:?}"
   mkdir -p "$R/train" "$R/quality" "$R/serving" "$R/deploy"
   echo setup > "$HW/PHASE"
-  command -v git >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git >/dev/null; }
-  [ -d "$EV/.git" ] || git clone -q --branch evidence-live --single-branch \
-      "https://x-access-token:${GH_EVIDENCE_TOKEN}@github.com/$REPO.git" "$EV"
+  { command -v git && command -v ssh-keyscan; } >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git openssh-client >/dev/null; }
+  # deploy key (write access to this one repository only) instead of a fine-grained token · deleted at teardown
+  install -d -m 700 "$HOME/.ssh"; printf '%s' "$GH_DEPLOY_KEY_B64" | base64 -d > "$HOME/.ssh/evidence_key"; chmod 600 "$HOME/.ssh/evidence_key"
+  ssh-keyscan -t ed25519 github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null
+  export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/evidence_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+  [ -d "$EV/.git" ] || git clone -q --branch evidence-live --single-branch "git@github.com:$REPO.git" "$EV"
+  git -C "$EV" config core.sshCommand "$GIT_SSH_COMMAND"
   git -C "$EV" config user.name peerawet; git -C "$EV" config user.email "recorder@$TAG"
   sha256sum "$HW/recorder.py" | grep -q '^954d3c36115e00a9f0d90f5f1024283e3d6addc6126e3ac0ead50517545d4f3a' \
       || { echo "recorder.py sha256 mismatch"; exit 1; }

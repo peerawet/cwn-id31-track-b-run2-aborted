@@ -64,22 +64,32 @@ const vastCtx = process.env.VAST_STORAGE_STATE
   ? await browser.newContext({ bypassCSP: true, storageState: process.env.VAST_STORAGE_STATE, viewport: { width: 1280, height: 720 } }) : null;
 
 let n = 0;
-const next = () => Date.now() + interval;
-for (let due = Date.now(); n < count; due = next()) {
+// K15: fixed 20-second cadence. The Vast.ai screenshot is refreshed in its own loop (it takes 8-12 s) and the
+// upload runs in the background, so neither can stretch the gap between two dashboard frames.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+if (vastCtx) {
+  (async () => { for (;;) { try { await shootVast(vastCtx); } catch { return; } await sleep(10000); } })();   // stops when the browser closes
+  for (let i = 0; i < 40 && !existsSync(vastImg); i++) await sleep(500);   // no blank first frame
+}
+const { execFile } = await import('node:child_process');
+let due = Date.now();
+while (n < count) {
   const wait = due - Date.now();
-  if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  if (vastCtx) await shootVast(vastCtx);
-  await dash.goto(url, { waitUntil: 'load' });
-  await dash.waitForFunction(() => document.getElementById('clock').textContent.length > 0);
-  await dash.waitForTimeout(1500); // ให้ /api/state วาดเสร็จ
+  if (wait > 0) await sleep(wait);
+  due += interval;
+  try {
+    await dash.goto(url, { waitUntil: 'load', timeout: 10000 });
+    await dash.waitForFunction(() => document.getElementById('clock').textContent.length > 0, null, { timeout: 5000 });
+    await dash.waitForTimeout(1500); // ให้ /api/state วาดเสร็จ
+  } catch (e) { console.error('dashboard:', e.message); }
   n++;
   const f = join(out, `${phase}_${String(n).padStart(4, '0')}.jpg`);
   await dash.screenshot({ path: f, type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: 1280, height: 720 } });
   console.log(new Date().toISOString(), f, statSync(f).size, 'bytes');
   if (process.env.SCP_DEST) {
-    try {
-      execFileSync('scp', [...(process.env.SCP_PORT ? ['-P', process.env.SCP_PORT] : []), '-o', 'StrictHostKeyChecking=accept-new', f, process.env.SCP_DEST], { timeout: 30000 });
-    } catch (e) { console.error('scp ล้มเหลว:', e.message); }
+    execFile('scp', [...(process.env.SCP_PORT ? ['-P', process.env.SCP_PORT] : []), '-o', 'StrictHostKeyChecking=accept-new', f, process.env.SCP_DEST],
+      { timeout: 15000 }, (e) => { if (e) console.error('scp ล้มเหลว:', e.message); });
   }
 }
 await browser.close();
+process.exit(0);
